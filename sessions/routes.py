@@ -45,10 +45,6 @@ def valid_url(value, max_length=300):
 def schedule_session(offer_id):
     offer = Offer.query.get_or_404(offer_id)
 
-    if not current_user.profile_complete:
-        flash("Please complete your profile before doing that.")
-        return redirect(url_for("profiles.edit_profile"))
-
     if offer.teacher_id != current_user.id:
         flash("Only the teacher who posted this offer can schedule a session.")
         return redirect(url_for("offers.offer_detail", offer_id=offer.id))
@@ -101,10 +97,6 @@ def schedule_session(offer_id):
 def rsvp_session(session_id):
     target_session = Session.query.get_or_404(session_id)
     offer = target_session.offer
-
-    if not current_user.profile_complete:
-        flash("Please complete your profile before doing that.")
-        return redirect(url_for("profiles.edit_profile"))
 
     if target_session.deleted_at is not None:
         flash("This session is no longer available.")

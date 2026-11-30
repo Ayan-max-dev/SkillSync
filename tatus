@@ -1,0 +1,210 @@
+warning: in the working copy of 'app.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'sessions/routes.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_app.py', LF will be replaced by CRLF the next time Git touches it
+[1mdiff --git a/app.py b/app.py[m
+[1mindex 6d61ed6..2bb738f 100644[m
+[1m--- a/app.py[m
+[1m+++ b/app.py[m
+[36m@@ -1,5 +1,4 @@[m
+ from datetime import datetime[m
+[31m-from functools import wraps[m
+ from urllib.parse import urlparse[m
+ import logging[m
+ from flask import Flask, abort, render_template, request, redirect, url_for, flash[m
+[36m@@ -103,16 +102,6 @@[m [mdef valid_url(value, max_length=300):[m
+     return parsed.scheme in {"http", "https"} and bool(parsed.netloc)[m
+ [m
+ [m
+[31m-def require_complete_profile(f):[m
+[31m-    @wraps(f)[m
+[31m-    def decorated(*args, **kwargs):[m
+[31m-        if not current_user.profile_complete:[m
+[31m-            flash("Please complete your profile before doing that.")[m
+[31m-            return redirect(url_for("profiles.edit_profile"))[m
+[31m-        return f(*args, **kwargs)[m
+[31m-    return decorated[m
+[31m-[m
+[31m-[m
+ @login_manager.user_loader[m
+ def load_user(user_id):[m
+     return User.query.get(int(user_id))[m
+[1mdiff --git a/profiles/routes.py b/profiles/routes.py[m
+[1mindex e07edf1..d17f466 100644[m
+[1m--- a/profiles/routes.py[m
+[1m+++ b/profiles/routes.py[m
+[36m@@ -30,15 +30,11 @@[m [mdef view_profile(user_id):[m
+ def edit_profile():[m
+     if request.method == "POST":[m
+         bio = bounded_text(request.form.get("bio"), 2000)[m
+[31m-        grade = bounded_text(request.form.get("grade"), 20)[m
+[31m-        courses_completed = bounded_text(request.form.get("courses_completed"), 1000)[m
+[31m-        if not grade or not courses_completed or bio is None:[m
+[31m-            flash("Enter a valid grade, courses list, and bio.", "warning")[m
+[32m+[m[32m        if bio is None:[m
+[32m+[m[32m            flash("Bio must be 2000 characters or fewer.", "warning")[m
+             return redirect(url_for("profiles.edit_profile"))[m
+ [m
+         current_user.bio = bio[m
+[31m-        current_user.grade = grade[m
+[31m-        current_user.courses_completed = courses_completed[m
+         db.session.commit()[m
+         flash("Profile updated!")[m
+         return redirect(url_for("main.dashboard"))[m
+[1mdiff --git a/sessions/routes.py b/sessions/routes.py[m
+[1mindex 1bd88a6..18c6695 100644[m
+[1m--- a/sessions/routes.py[m
+[1m+++ b/sessions/routes.py[m
+[36m@@ -45,10 +45,6 @@[m [mdef valid_url(value, max_length=300):[m
+ def schedule_session(offer_id):[m
+     offer = Offer.query.get_or_404(offer_id)[m
+ [m
+[31m-    if not current_user.profile_complete:[m
+[31m-        flash("Please complete your profile before doing that.")[m
+[31m-        return redirect(url_for("profiles.edit_profile"))[m
+[31m-[m
+     if offer.teacher_id != current_user.id:[m
+         flash("Only the teacher who posted this offer can schedule a session.")[m
+         return redirect(url_for("offers.offer_detail", offer_id=offer.id))[m
+[36m@@ -102,10 +98,6 @@[m [mdef rsvp_session(session_id):[m
+     target_session = Session.query.get_or_404(session_id)[m
+     offer = target_session.offer[m
+ [m
+[31m-    if not current_user.profile_complete:[m
+[31m-        flash("Please complete your profile before doing that.")[m
+[31m-        return redirect(url_for("profiles.edit_profile"))[m
+[31m-[m
+     if target_session.deleted_at is not None:[m
+         flash("This session is no longer available.")[m
+         return redirect(url_for("offers.offer_detail", offer_id=offer.id))[m
+[1mdiff --git a/templates/edit_profile.html b/templates/edit_profile.html[m
+[1mindex 7331276..e628240 100644[m
+[1m--- a/templates/edit_profile.html[m
+[1m+++ b/templates/edit_profile.html[m
+[36m@@ -7,18 +7,10 @@[m
+         <div class="card shadow-sm mt-4">[m
+             <div class="card-body p-4">[m
+                 <h3 class="card-title mb-1 fw-bold">Edit your profile</h3>[m
+[31m-                <p class="text-muted mb-4">This info is shown to others when you teach or attend sessions.</p>[m
+[32m+[m[32m                <p class="text-muted mb-4">Add a short bio to tell others about yourself.</p>[m
+ [m
+                 <form method="POST">[m
+                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">[m
+[31m-                    <div class="mb-3">[m
+[31m-                        <label class="form-label">Grade</label>[m
+[31m-                        <input type="text" name="grade" class="form-control" value="{{ current_user.grade or '' }}" placeholder="e.g. 11th Grade" required>[m
+[31m-                    </div>[m
+[31m-                    <div class="mb-3">[m
+[31m-                        <label class="form-label">Courses completed</label>[m
+[31m-                        <textarea name="courses_completed" class="form-control" rows="2" placeholder="e.g. AP Bio, Algebra II, Spanish 3" required>{{ current_user.courses_completed or '' }}</textarea>[m
+[31m-                    </div>[m
+                     <div class="mb-3">[m
+                         <label class="form-label">Bio (optional)</label>[m
+                         <textarea name="bio" class="form-control" rows="3" placeholder="A little about yourself">{{ current_user.bio or '' }}</textarea>[m
+[1mdiff --git a/tests/test_app.py b/tests/test_app.py[m
+[1mindex 86de7b1..478a21c 100644[m
+[1m--- a/tests/test_app.py[m
+[1m+++ b/tests/test_app.py[m
+[36m@@ -364,6 +364,103 @@[m [mdef _login(client, email):[m
+         session["_fresh"] = True[m
+ [m
+ [m
+[32m+[m[32mdef test_profile_edit_allows_empty_bio_and_preserves_assigned_details(client):[m
+[32m+[m[32m    student = _create_user("Assigned Student", "assigned-student@example.com")[m
+[32m+[m[32m    student.grade = "11th Grade"[m
+[32m+[m[32m    db.session.commit()[m
+[32m+[m[32m    _login(client, student.email)[m
+[32m+[m
+[32m+[m[32m    assert client.get("/dashboard").status_code == 200[m
+[32m+[m[32m    profile = client.get(f"/profile/{student.id}")[m
+[32m+[m[32m    assert profile.status_code == 200[m
+[32m+[m[32m    assert b"Assigned Student" in profile.data[m
+[32m+[m[32m    assert b"11th Grade" in profile.data[m
+[32m+[m
+[32m+[m[32m    edit_page = client.get("/profile/edit")[m
+[32m+[m[32m    assert edit_page.status_code == 200[m
+[32m+[m[32m    assert b'name="bio"' in edit_page.data[m
+[32m+[m[32m    assert b'name="name"' not in edit_page.data[m
+[32m+[m[32m    assert b'name="grade"' not in edit_page.data[m
+[32m+[m[32m    assert b'name="courses_completed"' not in edit_page.data[m
+[32m+[m
+[32m+[m[32m    empty_bio_response = client.post([m
+[32m+[m[32m        "/profile/edit",[m
+[32m+[m[32m        data={[m
+[32m+[m[32m            "bio": "",[m
+[32m+[m[32m            "name": "Changed Name",[m
+[32m+[m[32m            "grade": "12th Grade",[m
+[32m+[m[32m            "courses_completed": "Changed courses",[m
+[32m+[m[32m        },[m
+[32m+[m[32m    )[m
+[32m+[m[32m    assert empty_bio_response.status_code == 302[m
+[32m+[m[32m    db.session.refresh(student)[m
+[32m+[m[32m    assert student.bio == ""[m
+[32m+[m[32m    assert student.name == "Assigned Student"[m
+[32m+[m[32m    assert student.grade == "11th Grade"[m
+[32m+[m
+[32m+[m[32m    bio_response = client.post("/profile/edit", data={"bio": "I enjoy robotics."})[m
+[32m+[m[32m    assert bio_response.status_code == 302[m
+[32m+[m[32m    db.session.refresh(student)[m
+[32m+[m[32m    assert student.bio == "I enjoy robotics."[m
+[32m+[m[32m    assert student.name == "Assigned Student"[m
+[32m+[m[32m    assert student.grade == "11th Grade"[m
+[32m+[m
+[32m+[m[32m    update_response = client.post("/profile/edit", data={"bio": "I enjoy robotics and art."})[m
+[32m+[m[32m    assert update_response.status_code == 302[m
+[32m+[m[32m    db.session.refresh(student)[m
+[32m+[m[32m    assert student.bio == "I enjoy robotics and art."[m
+[32m+[m[32m    assert student.name == "Assigned Student"[m
+[32m+[m[32m    assert student.grade == "11th Grade"[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef test_student_without_profile_completion_can_schedule_and_rsvp(client):[m
+[32m+[m[32m    teacher = _create_user("Assigned Teacher", "assigned-teacher@example.com")[m
+[32m+[m[32m    teacher.grade = "10th Grade"[m
+[32m+[m[32m    student = _create_user("Learner", "learner@example.com")[m
+[32m+[m[32m    offer, _ = _create_offer(teacher, title="Profile Optional Session")[m
+[32m+[m[32m    offer.approval_status = "approved"[m
+[32m+[m[32m    db.session.commit()[m
+[32m+[m[32m    _login(client, teacher.email)[m
+[32m+[m
+[32m+[m[32m    schedule_page = client.get(f"/offers/{offer.id}/schedule")[m
+[32m+[m[32m    assert schedule_page.status_code == 200[m
+[32m+[m
+[32m+[m[32m    session_date = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")[m
+[32m+[m[32m    schedule_response = client.post([m
+[32m+[m[32m        f"/offers/{offer.id}/schedule",[m
+[32m+[m[32m        data={[m
+[32m+[m[32m            "session_date": session_date,[m
+[32m+[m[32m            "start_time": "12:00",[m
+[32m+[m[32m            "end_time": "13:00",[m
+[32m+[m[32m        },[m
+[32m+[m[32m    )[m
+[32m+[m[32m    assert schedule_response.status_code == 302[m
+[32m+[m[32m    session = Session.query.filter_by(offer_id=offer.id).one()[m
+[32m+[m[32m    assert session.start_time.strftime("%Y-%m-%d %H:%M") == f"{session_date} 12:00"[m
+[32m+[m
+[32m+[m[32m    student_client = client.application.test_client()[m
+[32m+[m[32m    login_response = student_client.post([m
+[32m+[m[32m        "/login",[m
+[32m+[m[32m        data={[m
+[32m+[m[32m            "email": student.email,[m
+[32m+[m[32m            "password": "TestPassword123",[m
+[32m+[m[32m        },[m
+[32m+[m[32m    )[m
+[32m+[m[32m    assert login_response.status_code == 302[m
+[32m+[m[32m    rsvp_response = student_client.post([m
+[32m+[m[32m        f"/sessions/{session.id}/rsvp",[m
+[32m+[m[32m        data={"consent": "on"},[m
+[32m+[m[32m        follow_redirects=True,[m
+[32m+[m[32m    )[m
+[32m+[m[32m    assert rsvp_response.status_code == 200[m
+[32m+[m[32m    enrollment = Enrollment.query.filter_by([m
+[32m+[m[32m        session_id=session.id,[m
+[32m+[m[32m        student_id=student.id,[m
+[32m+[m[32m    ).first()[m
+[32m+[m[32m    assert enrollment is not None, rsvp_response.data.decode()[m
+[32m+[m[32m    assert enrollment.status == "confirmed"[m
+[32m+[m
+[32m+[m
+ def test_offer_owner_can_delete_offer_without_sessions(client):[m
+     teacher = _create_user("Teacher", "teacher@example.com")[m
+     offer, _ = _create_offer(teacher)[m

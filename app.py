@@ -1,5 +1,4 @@
 from datetime import datetime
-from functools import wraps
 from urllib.parse import urlparse
 import logging
 from flask import Flask, abort, render_template, request, redirect, url_for, flash
@@ -101,16 +100,6 @@ def valid_url(value, max_length=300):
         return False
     parsed = urlparse(value)
     return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
-
-
-def require_complete_profile(f):
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if not current_user.profile_complete:
-            flash("Please complete your profile before doing that.")
-            return redirect(url_for("profiles.edit_profile"))
-        return f(*args, **kwargs)
-    return decorated
 
 
 @login_manager.user_loader

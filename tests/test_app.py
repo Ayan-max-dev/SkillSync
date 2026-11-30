@@ -364,6 +364,95 @@ def _login(client, email):
         session["_fresh"] = True
 
 
+def test_profile_edit_allows_empty_bio_and_preserves_assigned_details(client):
+    student = _create_user("Assigned Student", "assigned-student@example.com")
+    student.grade = "11th Grade"
+    db.session.commit()
+    _login(client, student.email)
+
+    assert client.get("/dashboard").status_code == 200
+    profile = client.get(f"/profile/{student.id}")
+    assert profile.status_code == 200
+    assert b"Assigned Student" in profile.data
+    assert b"11th Grade" in profile.data
+
+    edit_page = client.get("/profile/edit")
+    assert edit_page.status_code == 200
+    assert b'name="bio"' in edit_page.data
+    assert b'name="name"' not in edit_page.data
+    assert b'name="grade"' not in edit_page.data
+    assert b'name="courses_completed"' not in edit_page.data
+
+    empty_bio_response = client.post(
+        "/profile/edit",
+        data={
+            "bio": "",
+            "name": "Changed Name",
+            "grade": "12th Grade",
+            "courses_completed": "Changed courses",
+        },
+    )
+    assert empty_bio_response.status_code == 302
+    db.session.refresh(student)
+    assert student.bio == ""
+    assert student.name == "Assigned Student"
+    assert student.grade == "11th Grade"
+
+    bio_response = client.post("/profile/edit", data={"bio": "I enjoy robotics."})
+    assert bio_response.status_code == 302
+    db.session.refresh(student)
+    assert student.bio == "I enjoy robotics."
+    assert student.name == "Assigned Student"
+    assert student.grade == "11th Grade"
+
+    update_response = client.post("/profile/edit", data={"bio": "I enjoy robotics and art."})
+    assert update_response.status_code == 302
+    db.session.refresh(student)
+    assert student.bio == "I enjoy robotics and art."
+    assert student.name == "Assigned Student"
+    assert student.grade == "11th Grade"
+
+
+def test_student_without_profile_completion_can_schedule_and_rsvp(client):
+    teacher = _create_user("Assigned Teacher", "assigned-teacher@example.com")
+    teacher.grade = "10th Grade"
+    student = _create_user("Learner", "learner@example.com")
+    offer, _ = _create_offer(teacher, title="Profile Optional Session")
+    offer.approval_status = "approved"
+    db.session.commit()
+    _login(client, teacher.email)
+
+    schedule_page = client.get(f"/offers/{offer.id}/schedule")
+    assert schedule_page.status_code == 200
+
+    session_date = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
+    schedule_response = client.post(
+        f"/offers/{offer.id}/schedule",
+        data={
+            "session_date": session_date,
+            "start_time": "12:00",
+            "end_time": "13:00",
+        },
+    )
+    assert schedule_response.status_code == 302
+    session = Session.query.filter_by(offer_id=offer.id).one()
+    assert session.start_time.strftime("%Y-%m-%d %H:%M") == f"{session_date} 12:00"
+
+    _login(client, student.email)
+    rsvp_response = client.post(
+        f"/sessions/{session.id}/rsvp",
+        data={"consent": "on"},
+        follow_redirects=True,
+    )
+    assert rsvp_response.status_code == 200
+    enrollment = Enrollment.query.filter_by(
+        session_id=session.id,
+        student_id=student.id,
+    ).first()
+    assert enrollment is not None, rsvp_response.data.decode()
+    assert enrollment.status == "confirmed"
+
+
 def test_offer_owner_can_delete_offer_without_sessions(client):
     teacher = _create_user("Teacher", "teacher@example.com")
     offer, _ = _create_offer(teacher)
