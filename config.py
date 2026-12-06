@@ -21,3 +21,8 @@ class Config:
 
     SESSION_COOKIE_SECURE = os.environ.get("PRODUCTION") == "1"
     SESSION_COOKIE_HTTPONLY = True
+    # Keep the school platform guide outside the public repository/static directory.
+    SKILLSYNC_GUIDE_PATH = os.environ.get(
+        "SKILLSYNC_GUIDE_PATH",
+        os.path.join(basedir, "instance", "private", "SkillSync Platform Guide.pdf"),
+    )
