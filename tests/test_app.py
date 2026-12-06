@@ -112,6 +112,10 @@ def test_material_upload_rejects_invalid_type_and_exact_five_mebibytes(client, t
         "level": "Beginner",
         "format": "live",
         "max_attendees": "10",
+        "session_date": (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d"),
+        "start_time": "12:00",
+        "end_time": "13:00",
+        "meeting_link": "https://meet.google.com/example",
     }
     invalid = client.post(
         "/offers/new",
@@ -477,13 +481,13 @@ def test_other_user_cannot_delete_offer(client):
     assert db.session.get(Offer, offer.id) is not None
 
 
-def test_offer_with_session_cannot_be_deleted(client):
+def test_owner_can_delete_offer_with_past_session_without_rsvps(client):
     teacher = _create_user("Teacher", "teacher@example.com")
     offer, _ = _create_offer(teacher)
     session = Session(
         offer_id=offer.id,
-        start_time=datetime.now(),
-        end_time=datetime.now() + timedelta(hours=1),
+        start_time=datetime.now() - timedelta(days=2),
+        end_time=datetime.now() - timedelta(days=2) + timedelta(hours=1),
     )
     db.session.add(session)
     db.session.commit()
@@ -492,8 +496,48 @@ def test_offer_with_session_cannot_be_deleted(client):
     response = client.post(f"/offers/{offer.id}/delete")
 
     assert response.status_code == 302
+    assert db.session.get(Offer, offer.id) is None
+    assert db.session.get(Session, session.id) is None
+
+
+def test_owner_cannot_delete_offer_when_upcoming_session_has_rsvps(client):
+    teacher = _create_user("Teacher", "teacher-rsvp-delete@example.com")
+    student = _create_user("Student", "student-rsvp-delete@example.com")
+    offer, _ = _create_offer(teacher)
+    session = Session(offer_id=offer.id, start_time=datetime.now() + timedelta(days=1), end_time=datetime.now() + timedelta(days=1, hours=1))
+    db.session.add(session)
+    db.session.flush()
+    enrollment = Enrollment(session_id=session.id, student_id=student.id, status="confirmed")
+    db.session.add(enrollment)
+    db.session.commit()
+    _login(client, teacher.email)
+
+    response = client.post(f"/offers/{offer.id}/delete")
+
+    assert response.status_code == 302
     assert db.session.get(Offer, offer.id) is not None
     assert db.session.get(Session, session.id) is not None
+
+
+def test_admin_can_delete_any_offer_even_with_upcoming_rsvps(client):
+    teacher = _create_user("Teacher", "teacher-admin-delete@example.com")
+    student = _create_user("Student", "student-admin-delete@example.com")
+    admin = _create_user("Admin", "admin-delete@example.com")
+    admin.is_admin = True
+    offer, _ = _create_offer(teacher)
+    session = Session(offer_id=offer.id, start_time=datetime.now() + timedelta(days=1), end_time=datetime.now() + timedelta(days=1, hours=1))
+    db.session.add(session)
+    db.session.flush()
+    db.session.add(Enrollment(session_id=session.id, student_id=student.id, status="confirmed"))
+    db.session.commit()
+    offer_id, session_id = offer.id, session.id
+    _login(client, admin.email)
+
+    response = client.post(f"/offers/{offer_id}/delete")
+
+    assert response.status_code == 302
+    assert db.session.get(Offer, offer_id) is None
+    assert db.session.get(Session, session_id) is None
 
 
 def test_deleting_offer_removes_lessons_comments_but_not_teacher(client):
@@ -740,6 +784,9 @@ def test_new_offer_starts_pending_and_is_not_in_explore(client):
     assert response.status_code == 302
     offer = Offer.query.filter_by(title="Python Basics").one()
     assert offer.approval_status == "pending"
+    first_session = Session.query.filter_by(offer_id=offer.id).one()
+    assert first_session.meeting_link == "https://meet.google.com/example"
+    assert first_session.start_time.strftime("%Y-%m-%d %H:%M") == f"{(datetime.now() + timedelta(days=1)).strftime('%Y-%m-%d')} 12:00"
     explore = client.get("/explore")
     assert b"Python Basics" not in explore.data
 
