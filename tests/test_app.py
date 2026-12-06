@@ -735,7 +735,7 @@ def test_new_offer_starts_pending_and_is_not_in_explore(client):
     response = client.post("/offers/new", data={
         "skill_name": "Python", "category": "Academic", "title": "Python Basics",
         "description": "I will teach Python basics", "level": "Beginner",
-        "format": "live", "max_attendees": "10"
+        "format": "live", "max_attendees": "10", "session_date": (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d"), "start_time": "12:00", "end_time": "13:00", "meeting_link": "https://meet.google.com/example"
     }, follow_redirects=False)
     assert response.status_code == 302
     offer = Offer.query.filter_by(title="Python Basics").one()
@@ -756,7 +756,7 @@ def test_new_offer_notifies_admin_for_review(client):
     response = client.post("/offers/new", data={
         "skill_name": "Algebra", "category": "Mathematics", "title": "Algebra Basics",
         "description": "I will teach algebra basics", "level": "Beginner",
-        "format": "live", "max_attendees": "10"
+        "format": "live", "max_attendees": "10", "session_date": (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d"), "start_time": "12:00", "end_time": "13:00", "meeting_link": "https://meet.google.com/example"
     })
 
     assert response.status_code == 302
