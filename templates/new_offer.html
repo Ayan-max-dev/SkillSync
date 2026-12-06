@@ -8,7 +8,7 @@
             <div class="card-body p-4">
                 <h3 class="card-title mb-1 fw-bold">{{ "Edit offer" if editing else "Offer to teach a skill" }}</h3>
                 <p class="text-muted mb-4">{{ "Update your offer and resubmit it for admin review." if editing else "Your offer will be reviewed by an administrator before it appears on Explore." }}</p>
-                <div class="alert alert-info small">Describe what you will teach, the learner level, key topics, and what learners should be able to do. Include a realistic outline. Only share material you have permission to distribute; uploaded files must be under 5 MB.</div>
+                <div class="alert alert-info small">Describe what you will teach, the learner level, key topics, and what learners should be able to do. Include a realistic outline. Only share material you have permission to distribute; uploaded files must be under 5 MB. Your first session (or first recorded lesson) is submitted for approval together with the offer.</div>
 
                 {% with messages = get_flashed_messages() %}
                     {% if messages %}
@@ -35,6 +35,40 @@
                             from {{ fulfilling_request.student.name }}.
                         </div>
                     {% endif %}
+                    <div id="live_session_fields" class="{{ 'd-none' if offer_format == 'recorded' else '' }}">
+                        <h5 class="fw-semibold mt-4">First live session</h5>
+                        <p class="text-muted small">Set the date, timings and meeting link now. Students can RSVP as soon as your offer is approved.</p>
+                        <div class="mb-3">
+                            <label class="form-label">Session date</label>
+                            <input type="date" name="session_date" class="form-control" min="{{ today }}" value="{{ first_session.start_time.strftime('%Y-%m-%d') if first_session else '' }}" {{ 'required' if offer_format != 'recorded' }}>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Start time</label>
+                                <input type="time" name="start_time" class="form-control" value="{{ first_session.start_time.strftime('%H:%M') if first_session else '' }}" {{ 'required' if offer_format != 'recorded' }}>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">End time</label>
+                                <input type="time" name="end_time" class="form-control" value="{{ first_session.end_time.strftime('%H:%M') if first_session else '' }}" {{ 'required' if offer_format != 'recorded' }}>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Meeting link</label>
+                            <input type="url" name="meeting_link" class="form-control" value="{{ first_session.meeting_link if first_session else '' }}" placeholder="https://zoom.us/..." {{ 'required' if offer_format != 'recorded' }}>
+                        </div>
+                    </div>
+                    <div id="recorded_lesson_fields" class="{{ '' if offer_format == 'recorded' else 'd-none' }}">
+                        <h5 class="fw-semibold mt-4">First recorded lesson</h5>
+                        <p class="text-muted small">Add the first lesson's title and recording link. You can add more lessons later.</p>
+                        <div class="mb-3">
+                            <label class="form-label">First lesson title</label>
+                            <input type="text" name="first_lesson_title" class="form-control" value="{{ first_lesson.title if first_lesson else '' }}" {{ 'required' if offer_format == 'recorded' }}>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Recording link</label>
+                            <input type="url" name="first_lesson_url" class="form-control" value="{{ first_lesson.video_url if first_lesson else '' }}" placeholder="https://..." {{ 'required' if offer_format == 'recorded' }}>
+                        </div>
+                    </div>
                     <div class="mb-3">
                         <label class="form-label">Skill name</label>
                         <input type="text" name="skill_name" class="form-control"
@@ -80,12 +114,16 @@
                     </div>
 
                     <script>
-                    document.querySelectorAll('input[name="format"]').forEach(radio => {
-                        radio.addEventListener('change', () => {
-                            document.getElementById('max_attendees_field').style.display =
-                                document.getElementById('format_recorded').checked ? 'none' : 'block';
-                        });
-                    });
+                    function updateFormatFields() {
+                        const recorded = document.getElementById('format_recorded').checked;
+                        document.getElementById('max_attendees_field').style.display = recorded ? 'none' : 'block';
+                        document.getElementById('live_session_fields').classList.toggle('d-none', recorded);
+                        document.getElementById('recorded_lesson_fields').classList.toggle('d-none', !recorded);
+                        document.querySelectorAll('#live_session_fields input').forEach(input => input.required = !recorded);
+                        document.querySelectorAll('#recorded_lesson_fields input').forEach(input => input.required = recorded);
+                    }
+                    document.querySelectorAll('input[name="format"]').forEach(radio => radio.addEventListener('change', updateFormatFields));
+                    updateFormatFields();
                     </script>
                     <button type="submit" class="btn btn-primary w-100">{{ "Resubmit for Review" if editing else "Submit for Review" }}</button>
                 </form>
