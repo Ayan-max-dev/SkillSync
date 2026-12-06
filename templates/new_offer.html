@@ -54,7 +54,7 @@
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Meeting link</label>
-                            <input type="url" name="meeting_link" class="form-control" value="{{ first_session.meeting_link if first_session else '' }}" placeholder="https://zoom.us/..." {{ 'required' if offer_format != 'recorded' }}>
+                            <input type="url" name="meeting_link" class="form-control" value="{{ first_session.meeting_link if first_session else '' }}" placeholder="https://zoom.us/... (optional)">
                         </div>
                     </div>
                     <div id="recorded_lesson_fields" class="{{ '' if offer_format == 'recorded' else 'd-none' }}">
