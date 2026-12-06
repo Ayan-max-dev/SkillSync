@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta
-from flask import Blueprint, render_template, request
+import os
+from flask import Blueprint, abort, current_app, render_template, request, send_file
 from flask_login import login_required, current_user
 from sqlalchemy.orm import selectinload
 from models import Certificate, Offer, Request, Enrollment, Skill, User, Session, db
@@ -254,3 +255,19 @@ def explore():
 def view_users():
     all_users = User.query.all()
     return render_template("users.html", users=all_users)
+
+@main_bp.route("/how-to-use")
+@login_required
+def how_to_use():
+    guide_path = current_app.config["SKILLSYNC_GUIDE_PATH"]
+    guide_available = os.path.isfile(guide_path)
+    return render_template("how_to_use.html", guide_available=guide_available)
+
+
+@main_bp.route("/how-to-use/guide.pdf")
+@login_required
+def download_user_guide():
+    guide_path = current_app.config["SKILLSYNC_GUIDE_PATH"]
+    if not os.path.isfile(guide_path):
+        abort(404)
+    return send_file(guide_path, mimetype="application/pdf", as_attachment=False, download_name="SkillSync-Platform-Guide.pdf")
