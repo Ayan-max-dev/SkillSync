@@ -47,10 +47,14 @@
                 + Schedule a Session
             </a>
             {% endif %}
-            {% if not offer.sessions %}
+        {% endif %}
+        {% if current_user.is_authenticated and (current_user.is_admin or current_user.id == offer.teacher_id) %}
+            {% if delete_blocked and not current_user.is_admin %}
+                <button type="button" class="btn btn-outline-danger btn-sm mb-4" onclick="alert('This offer cannot be deleted because students have RSVP\'d to an upcoming session. Contact an administrator if it needs to be removed.');">Delete Offer</button>
+            {% else %}
                 <form method="POST" action="{{ url_for('offers.delete_offer', offer_id=offer.id) }}" class="d-inline">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="btn btn-outline-danger btn-sm mb-4" onclick="return confirm('Are you sure you want to delete this offer? This cannot be undone.');">Delete Offer</button>
+                    <button type="submit" class="btn btn-outline-danger btn-sm mb-4" onclick="return confirm('Permanently delete this offer and all related sessions, RSVPs, feedback, lessons, comments and certificates? This cannot be undone.');">Delete Offer</button>
                 </form>
             {% endif %}
         {% endif %}
