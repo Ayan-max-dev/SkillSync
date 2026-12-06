@@ -1,3 +1,4 @@
+from datetime import datetime
 from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError
@@ -6,7 +7,7 @@ import os
 import secrets
 import zipfile
 
-from models import Comment, Lesson, Notification, Offer, Request, Skill, User, db
+from models import Certificate, Comment, Enrollment, Feedback, Lesson, Notification, Offer, Report, Request, Session, Skill, User, db
 
 
 offers_bp = Blueprint("offers", __name__)
@@ -140,17 +141,45 @@ def offer_detail(offer_id):
 def delete_offer(offer_id):
     offer = Offer.query.get_or_404(offer_id)
 
-    if current_user.id != offer.teacher_id:
+    is_admin = current_user.is_admin
+    if not is_admin and current_user.id != offer.teacher_id:
         abort(403)
 
-    if offer.sessions:
-        flash("Offers with session history cannot be deleted.")
-        return redirect(url_for("offers.offer_detail", offer_id=offer.id))
+    if not is_admin:
+        upcoming_sessions = [
+            session for session in offer.sessions
+            if session.deleted_at is None and not session.is_cancelled
+            and session.start_time > datetime.now()
+        ]
+        if any(session.enrollments for session in upcoming_sessions):
+            flash("This offer can't be deleted because students have RSVP'd to an upcoming session. Contact an administrator if it needs to be removed.")
+            return redirect(url_for("offers.offer_detail", offer_id=offer.id))
 
     try:
-        for lesson in offer.lessons:
+        comments = list(offer.comments)
+        sessions = list(offer.sessions)
+        session_ids = [session.id for session in sessions]
+        comment_ids = [comment.id for comment in comments]
+        reports = Report.query.filter(
+            db.or_(
+                Report.offer_id == offer.id,
+                Report.comment_id.in_(comment_ids) if comment_ids else db.false(),
+                Report.session_id.in_(session_ids) if session_ids else db.false(),
+            )
+        ).all()
+        for report in reports:
+            db.session.delete(report)
+        for session in sessions:
+            if session.certificate:
+                db.session.delete(session.certificate)
+            for feedback in list(session.feedback):
+                db.session.delete(feedback)
+            for enrollment in list(session.enrollments):
+                db.session.delete(enrollment)
+            db.session.delete(session)
+        for lesson in list(offer.lessons):
             db.session.delete(lesson)
-        for comment in offer.comments:
+        for comment in comments:
             db.session.delete(comment)
         db.session.delete(offer)
         db.session.commit()
@@ -195,12 +224,30 @@ def _save_offer(existing=None):
         max_attendees = positive_int(request.form.get("max_attendees", 10))
         material_url = bounded_text(request.form.get("material_url"), 500)
         material_file = request.files.get("material_file")
+        session_date = bounded_text(request.form.get("session_date"), 10)
+        start_str = bounded_text(request.form.get("start_time"), 5)
+        end_str = bounded_text(request.form.get("end_time"), 5)
+        meeting_link = bounded_text(request.form.get("meeting_link"), 300)
+        first_lesson_title = bounded_text(request.form.get("first_lesson_title"), 150)
+        first_lesson_url = bounded_text(request.form.get("first_lesson_url"), 300)
+        first_session_times = None
+        if format_choice == "live":
+            try:
+                first_start = datetime.strptime(f"{session_date} {start_str}", "%Y-%m-%d %H:%M")
+                first_end = datetime.strptime(f"{session_date} {end_str}", "%Y-%m-%d %H:%M")
+                if first_end <= first_start or first_start <= datetime.now():
+                    raise ValueError
+                first_session_times = (first_start, first_end)
+            except (TypeError, ValueError):
+                first_session_times = None
 
         if (not skill_name or category not in ALLOWED_CATEGORIES or not title or
                 not description or level not in ALLOWED_LEVELS or
                 format_choice not in ALLOWED_FORMATS or max_attendees is None or
-                (material_url and not valid_url(material_url, 500))):
-            flash("Enter a title, description, valid skill details, level, and attendee limit.")
+                (material_url and not valid_url(material_url, 500)) or
+                (format_choice == "live" and (first_session_times is None or meeting_link is None or (meeting_link and not valid_url(meeting_link)))) or
+                (format_choice == "recorded" and (not first_lesson_title or not first_lesson_url or not valid_url(first_lesson_url)))):
+            flash("Check the offer details and complete the first session date/time or first recorded lesson link. The session must be in the future and end after it starts.")
             target = existing.id if existing else None
             return redirect(url_for("offers.edit_offer", offer_id=target) if target else url_for("offers.new_offer"))
 
@@ -232,9 +279,25 @@ def _save_offer(existing=None):
                 offer.material_file, offer.material_name = saved_material
             offer.approval_status = "pending"
             offer.approval_note = None
+            if format_choice == "live":
+                first_session = Session.query.filter_by(offer_id=offer.id).order_by(Session.start_time.asc()).first()
+                if first_session:
+                    first_session.start_time, first_session.end_time = first_session_times
+                    first_session.meeting_link = meeting_link or None
+                    first_session.status = "scheduled"
+                    first_session.deleted_at = None
+                else:
+                    db.session.add(Session(offer_id=offer.id, start_time=first_session_times[0], end_time=first_session_times[1], meeting_link=meeting_link or None))
+            else:
+                first_lesson = Lesson.query.filter_by(offer_id=offer.id).order_by(Lesson.order.asc()).first()
+                if first_lesson:
+                    first_lesson.title = first_lesson_title
+                    first_lesson.video_url = first_lesson_url
+                else:
+                    db.session.add(Lesson(offer_id=offer.id, title=first_lesson_title, video_url=first_lesson_url, order=0))
             notify_admins_of_pending_offer(offer)
             db.session.commit()
-            flash("Your changes were submitted for admin review.")
+            flash("Your changes and first session details were submitted for admin review.")
             return redirect(url_for("offers.offer_detail", offer_id=offer.id))
 
         offer = Offer(
@@ -257,15 +320,18 @@ def _save_offer(existing=None):
             fulfilling_request.status = "fulfilled"
 
         db.session.flush()
+        if format_choice == "live":
+            db.session.add(Session(offer_id=offer.id, start_time=first_session_times[0], end_time=first_session_times[1], meeting_link=meeting_link or None))
+        else:
+            db.session.add(Lesson(offer_id=offer.id, title=first_lesson_title, video_url=first_lesson_url, order=0))
         notify_admins_of_pending_offer(offer)
         db.session.commit()
-        flash("Your offer was submitted for admin review.")
-
-        if format_choice == "recorded":
-            return redirect(url_for("offers.manage_lessons", offer_id=offer.id))
+        flash("Your offer and first session details were submitted for admin review.")
         return redirect(url_for("offers.offer_detail", offer_id=offer.id))
 
-    return render_template("new_offer.html", fulfilling_request=fulfilling_request, offer_format=offer_format, offer=existing, editing=bool(existing))
+    first_session = (Session.query.filter_by(offer_id=existing.id).order_by(Session.start_time.asc()).first() if existing and offer_format == "live" else None)
+    first_lesson = (Lesson.query.filter_by(offer_id=existing.id).order_by(Lesson.order.asc()).first() if existing and offer_format == "recorded" else None)
+    return render_template("new_offer.html", fulfilling_request=fulfilling_request, offer_format=offer_format, offer=existing, editing=bool(existing), first_session=first_session, first_lesson=first_lesson)
 
 
 @offers_bp.route("/offers/<int:offer_id>/material")
