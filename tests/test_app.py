@@ -19,6 +19,8 @@ from models import (
     Lesson,
     Comment,
     Notification,
+    Report,
+    Certificate,
 )
 
 
@@ -938,3 +940,82 @@ def test_admin_soft_deletes_session(client):
     assert response.status_code == 302
     saved = db.session.get(Session, session.id)
     assert saved is not None and saved.deleted_at is not None
+
+
+def test_how_to_use_requires_login_and_renders_guide_sections(client, tmp_path):
+    guide_path = tmp_path / "SkillSync Platform Guide.pdf"
+    guide_path.write_bytes(b"%PDF-1.4 test")
+    client.application.config["SKILLSYNC_GUIDE_PATH"] = str(guide_path)
+
+    assert client.get("/how-to-use").status_code == 302
+    assert client.get("/how-to-use/guide.pdf").status_code == 302
+
+    student = _create_user("Guide Student", "guide-student@example.com")
+    _login(client, student.email)
+    page = client.get("/how-to-use")
+    assert page.status_code == 200
+    assert b"Offer a skill" in page.data
+    assert b"Explore and RSVP" in page.data
+    assert b"Recordings and certificates" in page.data
+    pdf = client.get("/how-to-use/guide.pdf")
+    assert pdf.status_code == 200
+    assert pdf.mimetype == "application/pdf"
+
+
+def test_recorded_offer_requires_first_lesson_and_saves_it(client):
+    teacher = _create_user("Recorded Teacher", "recorded-teacher@example.com")
+    _login(client, teacher.email)
+    response = client.post("/offers/new", data={
+        "skill_name": "Photography", "category": "Art & Design",
+        "title": "Photography Basics", "description": "Learn photography.",
+        "level": "Beginner", "format": "recorded", "max_attendees": "10",
+        "first_lesson_title": "Camera basics",
+        "first_lesson_url": "https://example.com/lesson-one",
+    })
+    assert response.status_code == 302
+    offer = Offer.query.filter_by(title="Photography Basics").one()
+    lesson = Lesson.query.filter_by(offer_id=offer.id).one()
+    assert lesson.title == "Camera basics"
+    assert lesson.video_url == "https://example.com/lesson-one"
+    assert offer.approval_status == "pending"
+
+
+def test_deleting_offer_cleans_reports_certificates_feedback_and_rsvps(client):
+    teacher = _create_user("Cascade Teacher", "cascade-teacher@example.com")
+    student = _create_user("Cascade Student", "cascade-student@example.com")
+    admin = _create_user("Cascade Admin", "cascade-admin@example.com")
+    admin.is_admin = True
+    offer, _ = _create_offer(teacher)
+    session = Session(
+        offer_id=offer.id,
+        start_time=datetime.now() - timedelta(days=2),
+        end_time=datetime.now() - timedelta(days=2) + timedelta(hours=1),
+        recording_url="https://example.com/recording",
+        recording_approval_status="approved",
+    )
+    db.session.add(session)
+    db.session.flush()
+    enrollment = Enrollment(session_id=session.id, student_id=student.id, status="confirmed", attended=True)
+    feedback = Feedback(session_id=session.id, student_id=student.id, rating=5)
+    certificate = Certificate(
+        certificate_code="TEST-CERT-DELETE",
+        session_id=session.id,
+        recipient_id=teacher.id,
+        issued_by_id=admin.id,
+    )
+    report = Report(
+        reporter_id=student.id, offer_id=offer.id, target_key=f"offer:{offer.id}",
+        reason="Test report",
+    )
+    db.session.add_all([enrollment, feedback, certificate, report])
+    db.session.commit()
+    ids = (offer.id, session.id, enrollment.id, feedback.id, certificate.id, report.id)
+    _login(client, teacher.email)
+
+    response = client.post(f"/offers/{ids[0]}/delete")
+    assert response.status_code == 302
+    for model, record_id in (
+        (Offer, ids[0]), (Session, ids[1]), (Enrollment, ids[2]),
+        (Feedback, ids[3]), (Certificate, ids[4]), (Report, ids[5]),
+    ):
+        assert db.session.get(model, record_id) is None
