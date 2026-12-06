@@ -133,7 +133,11 @@ def offer_detail(offer_id):
     ):
         abort(404)
 
-    return render_template("offer_detail.html", offer=offer)
+    return render_template("offer_detail.html", offer=offer, delete_blocked=(
+        current_user.is_authenticated and not current_user.is_admin
+        and current_user.id == offer.teacher_id
+        and any(s.deleted_at is None and not s.is_cancelled and s.start_time > datetime.now() and s.enrollments for s in offer.sessions)
+    ))
 
 
 @offers_bp.route("/offers/<int:offer_id>/delete", methods=["POST"])
@@ -331,7 +335,7 @@ def _save_offer(existing=None):
 
     first_session = (Session.query.filter_by(offer_id=existing.id).order_by(Session.start_time.asc()).first() if existing and offer_format == "live" else None)
     first_lesson = (Lesson.query.filter_by(offer_id=existing.id).order_by(Lesson.order.asc()).first() if existing and offer_format == "recorded" else None)
-    return render_template("new_offer.html", fulfilling_request=fulfilling_request, offer_format=offer_format, offer=existing, editing=bool(existing), first_session=first_session, first_lesson=first_lesson)
+    return render_template("new_offer.html", fulfilling_request=fulfilling_request, offer_format=offer_format, offer=existing, editing=bool(existing), first_session=first_session, first_lesson=first_lesson, today=datetime.now().strftime("%Y-%m-%d"))
 
 
 @offers_bp.route("/offers/<int:offer_id>/material")
