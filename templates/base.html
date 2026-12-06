@@ -208,6 +208,9 @@
                         <li class="nav-item">
                             <a class="nav-link {{ 'active' if request.endpoint == 'main.explore' else '' }}" href="{{ url_for('main.explore') }}" {% if request.endpoint == 'main.explore' %}aria-current="page"{% endif %}><i class="bi bi-compass me-1"></i>Explore</a>
                         </li>
+                        <li class="nav-item">
+                            <a class="nav-link {{ 'active' if request.endpoint == 'main.how_to_use' else '' }}" href="{{ url_for('main.how_to_use') }}" {% if request.endpoint == 'main.how_to_use' %}aria-current="page"{% endif %}><i class="bi bi-question-circle me-1"></i>How to Use</a>
+                        </li>
 
                         <li class="nav-item">
                             <a class="nav-bell" href="{{ url_for('notifications.view_notifications') }}"
