@@ -1019,3 +1019,48 @@ def test_deleting_offer_cleans_reports_certificates_feedback_and_rsvps(client):
         (Feedback, ids[3]), (Certificate, ids[4]), (Report, ids[5]),
     ):
         assert db.session.get(model, record_id) is None
+
+
+def test_rejected_offer_keeps_first_session_values_for_resubmission(client):
+    teacher = _create_user("Resubmit Teacher", "resubmit-teacher@example.com")
+    admin = _create_user("Resubmit Admin", "resubmit-admin@example.com")
+    admin.is_admin = True
+    _login(client, teacher.email)
+    session_date = (datetime.now() + timedelta(days=2)).strftime("%Y-%m-%d")
+    client.post("/offers/new", data={
+        "skill_name": "Public Speaking", "category": "Communication & Public Speaking",
+        "title": "Speaking Basics", "description": "Practice clear speaking.",
+        "level": "Beginner", "format": "live", "max_attendees": "10",
+        "session_date": session_date, "start_time": "14:00", "end_time": "15:00",
+        "meeting_link": "https://meet.google.com/first-session",
+    })
+    offer = Offer.query.filter_by(title="Speaking Basics").one()
+    first_session = Session.query.filter_by(offer_id=offer.id).one()
+    session_id = first_session.id
+
+    _login(client, admin.email)
+    client.post(f"/admin/offers/{offer.id}/review", data={
+        "action": "reject", "review_note": "Please clarify the outline."
+    })
+    _login(client, teacher.email)
+    edit_page = client.get(f"/offers/{offer.id}/edit")
+    assert edit_page.status_code == 200
+    assert session_date.encode() in edit_page.data
+    assert b"14:00" in edit_page.data
+    assert b"15:00" in edit_page.data
+    assert b"https://meet.google.com/first-session" in edit_page.data
+
+    client.post(f"/offers/{offer.id}/edit", data={
+        "skill_name": "Public Speaking", "category": "Communication & Public Speaking",
+        "title": "Speaking Basics Updated", "description": "Practice clear speaking.",
+        "level": "Beginner", "format": "live", "max_attendees": "10",
+        "session_date": session_date, "start_time": "15:00", "end_time": "16:00",
+        "meeting_link": "https://meet.google.com/updated-session",
+    })
+    db.session.refresh(offer)
+    db.session.refresh(first_session)
+    assert offer.approval_status == "pending"
+    assert offer.title == "Speaking Basics Updated"
+    assert first_session.id == session_id
+    assert first_session.start_time.strftime("%H:%M") == "15:00"
+    assert first_session.meeting_link == "https://meet.google.com/updated-session"
