@@ -3,6 +3,7 @@ import pytest
 import sys
 import os
 from datetime import datetime, timedelta
+from flask import g
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from app import app, create_app
@@ -366,8 +367,14 @@ def _create_offer(teacher, title="Test Offer"):
 def _login(client, email):
     user = User.query.filter_by(email=email).one()
     with client.session_transaction() as session:
+        session.clear()
         session["_user_id"] = str(user.id)
         session["_fresh"] = True
+
+    # The test fixture keeps an app context open across requests. Flask-Login
+    # caches current_user on that context, so clear the cache when switching
+    # users (or from anonymous to authenticated) between test requests.
+    g.pop("_login_user", None)
 
 
 def test_profile_edit_allows_empty_bio_and_preserves_assigned_details(client):
