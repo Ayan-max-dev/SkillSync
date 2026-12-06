@@ -249,7 +249,7 @@ def _save_offer(existing=None):
                 not description or level not in ALLOWED_LEVELS or
                 format_choice not in ALLOWED_FORMATS or max_attendees is None or
                 (material_url and not valid_url(material_url, 500)) or
-                (format_choice == "live" and (first_session_times is None or meeting_link is None or (meeting_link and not valid_url(meeting_link)))) or
+                (format_choice == "live" and (first_session_times is None or not meeting_link or not valid_url(meeting_link))) or
                 (format_choice == "recorded" and (not first_lesson_title or not first_lesson_url or not valid_url(first_lesson_url)))):
             flash("Check the offer details and complete the first session date/time or first recorded lesson link. The session must be in the future and end after it starts.")
             target = existing.id if existing else None
