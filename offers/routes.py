@@ -173,6 +173,15 @@ def delete_offer(offer_id):
         ).all()
         for report in reports:
             db.session.delete(report)
+        related_session_links = [f"%/sessions/{session_id}%" for session_id in session_ids]
+        notification_query = Notification.query.filter(
+            db.or_(
+                Notification.message == f"Offer '{offer.title}' from {offer.teacher.name} is awaiting review.",
+                *[Notification.link.like(pattern) for pattern in related_session_links],
+            )
+        )
+        for notification in notification_query.all():
+            db.session.delete(notification)
         for session in sessions:
             if session.certificate:
                 db.session.delete(session.certificate)
