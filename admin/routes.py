@@ -87,6 +87,10 @@ def dashboard():
         reports_page=reports_page, requests_page=requests_page,
         offers_page=pending_offers_page, recordings_page=pending_recordings_page,
         sessions_page=sessions_page,
+        messageable_users=User.query.filter_by(is_admin=False).order_by(User.name.asc()).all(),
+        recent_admin_messages=Notification.query.filter(
+            Notification.category.in_(["announcement", "admin_message"])
+        ).order_by(Notification.created_at.desc()).limit(30).all(),
     )
 
 
@@ -99,6 +103,52 @@ def promote_user(user_id):
     user.is_admin = True
     db.session.commit()
     flash(f"{user.name} is now an admin.")
+    return redirect(url_for("admin.dashboard"))
+
+
+@admin_bp.route("/announcements/send", methods=["POST"])
+def send_announcement():
+    title = (request.form.get("title") or "").strip()
+    body = (request.form.get("message") or "").strip()
+    if not title or not body or len(title) > 80 or len(body) > 210:
+        flash("Enter an announcement title (up to 80 characters) and message (up to 210 characters).", "danger")
+        return redirect(url_for("admin.dashboard"))
+    message = f"{title}: {body}"
+    recipients = User.query.filter_by(is_admin=False).all()
+    if not recipients:
+        flash("There are no student accounts to notify.", "warning")
+        return redirect(url_for("admin.dashboard"))
+    db.session.add_all([
+        Notification(user_id=user.id, category="announcement", message=message, link=url_for("notifications.view_notifications"))
+        for user in recipients
+    ])
+    db.session.commit()
+    flash(f"Announcement sent to {len(recipients)} students.", "success")
+    return redirect(url_for("admin.dashboard"))
+
+
+@admin_bp.route("/messages/send", methods=["POST"])
+def send_student_message():
+    body = (request.form.get("message") or "").strip()
+    raw_ids = request.form.getlist("recipient_ids")
+    if not body or len(body) > 300 or not raw_ids:
+        flash("Choose at least one student and enter a message of up to 300 characters.", "danger")
+        return redirect(url_for("admin.dashboard"))
+    try:
+        ids = {int(value) for value in raw_ids}
+    except (TypeError, ValueError):
+        flash("Invalid student selection.", "danger")
+        return redirect(url_for("admin.dashboard"))
+    recipients = User.query.filter(User.id.in_(ids), User.is_admin.is_(False)).all()
+    if len(recipients) != len(ids):
+        flash("One or more selected accounts are unavailable.", "danger")
+        return redirect(url_for("admin.dashboard"))
+    db.session.add_all([
+        Notification(user_id=user.id, category="admin_message", message=f"Message from SkillSync Admin: {body}", link=url_for("notifications.view_notifications"))
+        for user in recipients
+    ])
+    db.session.commit()
+    flash(f"Message sent to {len(recipients)} students.", "success")
     return redirect(url_for("admin.dashboard"))
 
 
