@@ -114,6 +114,18 @@ def dashboard():
 
     my_sessions = [s for offer in my_offers for s in offer.sessions]
     sessions_needing_recording = [s for s in my_sessions if s.recording_status in ("pending", "overdue")]
+    offers_needing_first_session = [
+        offer for offer in my_offers
+        if offer.approval_status == "approved"
+        and offer.status == "open"
+        and offer.format == "live"
+        and not any(
+            not session.is_cancelled
+            and session.deleted_at is None
+            and session.start_time > datetime.now()
+            for session in offer.sessions
+        )
+    ]
 
     soon_cutoff = datetime.now() + timedelta(hours=24)
     upcoming_teaching = [
@@ -149,6 +161,7 @@ def dashboard():
         my_requests=my_requests,
         my_enrollments=my_enrollments,
         sessions_needing_recording=sessions_needing_recording,
+        offers_needing_first_session=offers_needing_first_session,
         upcoming_teaching=upcoming_teaching,
         upcoming_learning=upcoming_learning,
         stats=stats,
