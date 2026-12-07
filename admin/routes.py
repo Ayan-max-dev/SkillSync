@@ -131,8 +131,8 @@ def send_announcement():
 def send_student_message():
     body = (request.form.get("message") or "").strip()
     raw_ids = request.form.getlist("recipient_ids")
-    if not body or len(body) > 300 or not raw_ids:
-        flash("Choose at least one student and enter a message of up to 300 characters.", "danger")
+    if not body or len(body) > 260 or not raw_ids:
+        flash("Choose at least one student and enter a message of up to 260 characters.", "danger")
         return redirect(url_for("admin.dashboard"))
     try:
         ids = {int(value) for value in raw_ids}
@@ -144,7 +144,7 @@ def send_student_message():
         flash("One or more selected accounts are unavailable.", "danger")
         return redirect(url_for("admin.dashboard"))
     db.session.add_all([
-        Notification(user_id=user.id, category="admin_message", message=f"Message from SkillSync Admin: {body}", link=url_for("notifications.view_notifications"))
+        Notification(user_id=user.id, category="admin_message", message=f"Admin: {body}", link=url_for("notifications.view_notifications"))
         for user in recipients
     ])
     db.session.commit()
