@@ -1071,3 +1071,93 @@ def test_rejected_offer_keeps_first_session_values_for_resubmission(client):
     assert first_session.id == session_id
     assert first_session.start_time.strftime("%H:%M") == "15:00"
     assert first_session.meeting_link == "https://meet.google.com/updated-session"
+
+
+def test_dashboard_reminds_owner_to_schedule_first_session(client):
+    teacher = _create_user("Teacher", "first-session-teacher@example.com")
+    offer, _ = _create_offer(teacher, "Algebra Help")
+    offer.approval_status = "approved"
+    offer.format = "live"
+    db.session.commit()
+    _login(client, teacher.email)
+
+    response = client.get("/dashboard")
+
+    assert response.status_code == 200
+    assert b"waiting for its first session" in response.data
+    assert b"/offers/" + str(offer.id).encode() + b"/schedule" in response.data
+
+
+def test_dashboard_stops_reminding_after_upcoming_session_is_scheduled(client):
+    teacher = _create_user("Teacher", "scheduled-teacher@example.com")
+    offer, _ = _create_offer(teacher, "Chemistry Help")
+    offer.approval_status = "approved"
+    offer.format = "live"
+    db.session.add(Session(
+        offer_id=offer.id,
+        start_time=datetime.now() + timedelta(days=2),
+        end_time=datetime.now() + timedelta(days=2, hours=1),
+    ))
+    db.session.commit()
+    _login(client, teacher.email)
+
+    response = client.get("/dashboard")
+
+    assert response.status_code == 200
+    assert b"waiting for its first session" not in response.data
+
+
+def test_admin_can_send_announcement_to_all_students(client):
+    admin = _create_user("Admin", "announcement-admin@example.com")
+    admin.is_admin = True
+    first = _create_user("First Student", "announcement-first@example.com")
+    second = _create_user("Second Student", "announcement-second@example.com")
+    db.session.commit()
+    _login(client, admin.email)
+
+    response = client.post("/admin/announcements/send", data={
+        "title": "Welcome",
+        "message": "Please explore the new sessions.",
+    })
+
+    assert response.status_code == 302
+    notifications = Notification.query.filter_by(category="announcement").all()
+    assert {item.user_id for item in notifications} == {first.id, second.id}
+    assert all("Welcome" in item.message for item in notifications)
+
+
+def test_admin_can_send_manual_message_to_selected_students(client):
+    admin = _create_user("Admin", "message-admin@example.com")
+    admin.is_admin = True
+    selected = _create_user("Selected Student", "message-selected@example.com")
+    other = _create_user("Other Student", "message-other@example.com")
+    db.session.commit()
+    _login(client, admin.email)
+
+    response = client.post("/admin/messages/send", data={
+        "recipient_ids": [str(selected.id)],
+        "message": "Please schedule your first session.",
+    })
+
+    assert response.status_code == 302
+    sent = Notification.query.filter_by(category="admin_message").all()
+    assert len(sent) == 1
+    assert sent[0].user_id == selected.id
+    assert "schedule your first session" in sent[0].message
+    assert Notification.query.filter_by(
+        user_id=other.id, category="admin_message"
+    ).count() == 0
+
+
+def test_non_admin_cannot_send_announcement(client):
+    student = _create_user("Student", "not-admin-announcement@example.com")
+    db.session.commit()
+    _login(client, student.email)
+
+    response = client.post("/admin/announcements/send", data={
+        "title": "Not allowed",
+        "message": "This should not be sent.",
+    })
+
+    assert response.status_code == 403
+    assert Notification.query.filter_by(category="announcement").count() == 0
