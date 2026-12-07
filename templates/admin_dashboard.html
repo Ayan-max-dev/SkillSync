@@ -1,27 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Admin Dashboard — SkillSync<script>
-document.addEventListener("DOMContentLoaded", function () {
-    const search = document.getElementById("student-search");
-    const recipients = document.getElementById("recipient-ids");
-    const status = document.getElementById("student-search-status");
-    if (!search || !recipients || !status) return;
-
-    const options = Array.from(recipients.options);
-    function filterStudents() {
-        const query = search.value.trim().toLocaleLowerCase();
-        let visible = 0;
-        options.forEach(function (option) {
-            const matches = !query || (option.dataset.search || option.textContent).toLocaleLowerCase().includes(query);
-            option.hidden = !matches;
-            if (matches) visible += 1;
-        });
-        status.textContent = query
-            ? visible + " matching student(s). Selected students remain selected."
-            : visible + " students available.";
-    }
-    search.addEventListener("input", filterStudents);
-});
-</script>
+{% block title %}Admin Dashboard — SkillSync
 {% endblock %}
 {% block content %}
 <div class="hero-panel mb-4">
@@ -164,4 +142,31 @@ document.addEventListener("DOMContentLoaded", function () {
 <div class="list-group">
 {% for req in requests.items %}<div class="list-group-item d-flex justify-content-between align-items-center"><div><strong>{{ req.skill.name }}</strong><div class="small text-muted">{{ req.student.name }} · {{ req.status }}{% if req.deleted_at %} · removed{% endif %}</div></div>{% if req.deleted_at %}<span class="badge bg-secondary">Removed</span>{% else %}<form method="POST" action="{{ url_for('admin.delete_request', request_id=req.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger" onclick="return confirm('Remove this request? Its record will be preserved.');">Remove Request</button></form>{% endif %}</div>{% else %}<p class="text-muted">No requests.</p>{% endfor %}
 </div>
+
+
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const search = document.getElementById("student-search");
+    const recipients = document.getElementById("recipient-ids");
+    const status = document.getElementById("student-search-status");
+    if (!search || !recipients || !status) return;
+
+    const options = Array.from(recipients.options);
+    function filterStudents() {
+        const query = search.value.trim().toLocaleLowerCase();
+        let visible = 0;
+        options.forEach(function (option) {
+            const matches = !query || (option.dataset.search || option.textContent).toLocaleLowerCase().includes(query);
+            option.hidden = !matches;
+            if (matches) visible += 1;
+        });
+        status.textContent = query
+            ? visible + " matching student(s). Selected students remain selected."
+            : visible + " students available.";
+    }
+    search.addEventListener("input", filterStudents);
+});
+</script>
 {% endblock %}
