@@ -13,7 +13,6 @@ document.addEventListener("DOMContentLoaded", function () {
         options.forEach(function (option) {
             const matches = !query || (option.dataset.search || option.textContent).toLocaleLowerCase().includes(query);
             option.hidden = !matches;
-            option.disabled = !matches;
             if (matches) visible += 1;
         });
         status.textContent = query
