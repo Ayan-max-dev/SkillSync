@@ -3,6 +3,7 @@ import secrets
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from models import Certificate, Enrollment, Offer, Report, Request as LearningRequest, Session, User, Notification, db
