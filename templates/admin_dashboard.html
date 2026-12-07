@@ -1,5 +1,29 @@
 {% extends "base.html" %}
-{% block title %}Admin Dashboard — SkillSync{% endblock %}
+{% block title %}Admin Dashboard — SkillSync<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const search = document.getElementById("student-search");
+    const recipients = document.getElementById("recipient-ids");
+    const status = document.getElementById("student-search-status");
+    if (!search || !recipients || !status) return;
+
+    const options = Array.from(recipients.options);
+    function filterStudents() {
+        const query = search.value.trim().toLocaleLowerCase();
+        let visible = 0;
+        options.forEach(function (option) {
+            const matches = !query || (option.dataset.search || option.textContent).toLocaleLowerCase().includes(query);
+            option.hidden = !matches;
+            option.disabled = !matches;
+            if (matches) visible += 1;
+        });
+        status.textContent = query
+            ? visible + " matching student(s). Selected students remain selected."
+            : visible + " students available.";
+    }
+    search.addEventListener("input", filterStudents);
+});
+</script>
+{% endblock %}
 {% block content %}
 <div class="hero-panel mb-4">
     <div>
@@ -30,10 +54,13 @@
                 <p class="text-muted small">Select one or more students for a personal admin notification.</p>
                 <form method="POST" action="{{ url_for('admin.send_student_message') }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <label class="form-label" for="recipient-ids">Recipients</label>
-                    <select id="recipient-ids" name="recipient_ids" class="form-select mb-2" multiple size="5" required>
-                        {% for student in messageable_users %}<option value="{{ student.id }}">{{ student.name }} ({{ student.email }})</option>{% endfor %}
+                    <label class="form-label" for="student-search">Find a student</label>
+                    <input id="student-search" type="search" class="form-control mb-2" placeholder="Search by student name, grade, or email" autocomplete="off">
+                    <label class="form-label" for="recipient-ids">Recipients <span class="text-muted small">(name · grade · email; select one or more)</span></label>
+                    <select id="recipient-ids" name="recipient_ids" class="form-select mb-2" multiple size="7" required>
+                        {% for student in messageable_users %}<option value="{{ student.id }}" data-search="{{ (student.name ~ ' ' ~ (student.grade or '') ~ ' ' ~ student.email)|lower }}">{{ student.name }} · Grade {{ student.grade or 'Not set' }} · {{ student.email }}</option>{% endfor %}
                     </select>
+                    <div id="student-search-status" class="form-text mb-2" aria-live="polite">{{ messageable_users|length }} students available.</div>
                     <label class="form-label" for="direct-message">Message</label>
                     <textarea id="direct-message" name="message" class="form-control mb-2" rows="3" maxlength="300" required></textarea>
                     <button class="btn btn-outline-primary" type="submit">Send message</button>
