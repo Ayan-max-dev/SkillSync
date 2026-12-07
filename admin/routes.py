@@ -164,7 +164,20 @@ def review_offer(offer_id):
         offer.approval_status = "approved"
         offer.approval_note = None
         offer.status = "open"
-        _notify_user(offer.teacher_id, "moderation", f"Your offer '{offer.title}' was approved and is now visible on Explore.", url_for("offers.offer_detail", offer_id=offer.id))
+        has_upcoming_session = Session.query.filter(
+            Session.offer_id == offer.id,
+            Session.status != "cancelled",
+            Session.deleted_at.is_(None),
+            Session.start_time > datetime.now(),
+        ).first() is not None
+        if offer.format == "live" and not has_upcoming_session:
+            _notify_user(
+                offer.teacher_id, "moderation",
+                f"Your offer '{offer.title}' is approved and live! Next step: schedule your first session so students can RSVP.",
+                url_for("sessions.schedule_session", offer_id=offer.id),
+            )
+        else:
+            _notify_user(offer.teacher_id, "moderation", f"Your offer '{offer.title}' was approved and is now visible on Explore.", url_for("offers.offer_detail", offer_id=offer.id))
         db.session.commit()
         flash("Offer approved and published.")
     elif action == "reject":
